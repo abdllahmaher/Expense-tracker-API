@@ -10,8 +10,6 @@ A RESTful API for managing personal expenses with user authentication and filter
 - **Authentication:** JWT (jsonwebtoken) with bcryptjs hashing
 - **Validation:** express-validator
 - **Documentation:** Swagger/OpenAPI
-- **Other:** dotenv, cors, nodemon
-
 ## Features
 
 - User registration and login with JWT authentication
