@@ -1,0 +1,528 @@
+openapi: 3.0.0
+info:
+  title: Expense API
+  description: A RESTful API for managing personal expenses with JWT authentication
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /auth/login or /auth/register
+
+  schemas:
+    UserRegister:
+      type: object
+      required:
+        - username
+        - email
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 30
+          description: Unique username (3-30 characters)
+          example: johndoe
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: johndoe@example.com
+        password:
+          type: string
+          minLength: 6
+          description: Must contain uppercase, number, and special character
+          example: Password@123!
+
+    UserLogin:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: johndoe@example.com
+        password:
+          type: string
+          description: User's password
+          example: Password123!
+
+    AuthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+              description: JWT token for authentication
+              example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+            user:
+              type: object
+              properties:
+                id:
+                  type: string
+                  description: User ID (MongoDB ObjectId)
+                  example: 507f1f77bcf86cd799439011
+                email:
+                  type: string
+                  format: email
+                  example: johndoe@example.com
+                username:
+                  type: string
+                  example: johndoe
+
+    Expense:
+      type: object
+      required:
+        - amount
+        - description
+      properties:
+        amount:
+          type: number
+          description: Expense amount
+          example: 50.00
+        description:
+          type: string
+          maxLength: 100
+          description: Brief description of the expense
+          example: Lunch with team
+        category:
+          type: string
+          enum: [Food, Transport, Entertainment, Tech, Health, Other]
+          default: Other
+          description: Expense category
+          example: Food
+        date:
+          type: string
+          format: date-time
+          description: Date of the expense (defaults to current date)
+          example: 2026-05-07T12:00:00.000Z
+        userId:
+          type: string
+          description: ID of the user who created the expense
+          example: 507f1f77bcf86cd799439011
+        _id:
+          type: string
+          description: Expense ID (MongoDB ObjectId)
+          example: 507f1f77bcf86cd799439012
+        createdAt:
+          type: string
+          format: date-time
+          description: Creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+
+    ExpenseUpdate:
+      type: object
+      properties:
+        amount:
+          type: number
+          description: Updated expense amount
+          example: 75.00
+        description:
+          type: string
+          maxLength: 100
+          description: Updated description
+          example: Updated lunch description
+        category:
+          type: string
+          enum: [Food, Transport, Entertainment, Tech, Health, Other]
+          description: Updated category
+          example: Food
+
+    ExpenseFilters:
+      type: object
+      properties:
+        period:
+          type: string
+          enum: [week, month, 3months, custom]
+          description: Time period filter
+          example: month
+        startDate:
+          type: string
+          format: date
+          description: Start date (required for custom period)
+          example: 2026-01-01
+        endDate:
+          type: string
+          format: date
+          description: End date (required for custom period, must be after startDate)
+          example: 2026-05-07
+
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Error status text
+          example: fail
+        message:
+          oneOf:
+            - type: string
+              example: Invalid email or password
+            - type: array
+              items:
+                type: string
+              example: ["Email is required", "Password must be at least 6 characters"]
+
+  responses:
+    UnauthorizedError:
+      description: Authentication information is missing or invalid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: Unauthorized
+            message: Authentication required
+
+    ForbiddenError:
+      description: User does not have permission to access this resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: Forbidden
+            message: You do not have permission to access this expense
+
+    NotFoundError:
+      description: The requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: Not Found
+            message: Expense not found
+
+    ValidationError:
+      description: Validation error in request data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: Bad Request
+            message: ["Username must be between 3 and 30 characters", "Invalid email format"]
+
+    ConflictError:
+      description: Resource already exists (e.g., duplicate email)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: Conflict
+            message: Email already registered
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new user
+      description: Creates a new user account and returns a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRegister'
+            example:
+              username: johndoe
+              email: johndoe@example.com
+              password: Password123!
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              example:
+                status: success
+                data:
+                  token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  user:
+                    email: johndoe@example.com
+                    username: johndoe
+                    id: 507f1f77bcf86cd799439011
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login user
+      description: Authenticates a user and returns a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLogin'
+            example:
+              email: johndoe@example.com
+              password: Password123!
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              example:
+                status: success
+                data:
+                  token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  user:
+                    email: johndoe@example.com
+                    username: johndoe
+                    id: 507f1f77bcf86cd799439011
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: Unauthorized
+                message: Invalid email or password
+
+  /expenses:
+    post:
+      tags:
+        - Expenses
+      summary: Create a new expense
+      description: Creates a new expense for the authenticated user
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Expense'
+            example:
+              amount: 50.00
+              description: Lunch with team
+              category: Food
+              date: 2026-05-07T12:00:00.000Z
+      responses:
+        '201':
+          description: Expense created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/Expense'
+              example:
+                status: success
+                data:
+                  _id: 507f1f77bcf86cd799439012
+                  amount: 50.00
+                  description: Lunch with team
+                  category: Food
+                  date: 2026-05-07T12:00:00.000Z
+                  userId: 507f1f77bcf86cd799439011
+                  createdAt: 2026-05-07T12:00:00.000Z
+                  updatedAt: 2026-05-07T12:00:00.000Z
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    get:
+      tags:
+        - Expenses
+      summary: Get all expenses
+      description: Retrieves all expenses for the authenticated user with optional time period filters
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          description: Time period filter
+          schema:
+            type: string
+            enum: [week, month, 3months, custom]
+          example: month
+        - name: startDate
+          in: query
+          description: Start date (required when period is 'custom')
+          schema:
+            type: string
+            format: date
+          example: 2026-01-01
+        - name: endDate
+          in: query
+          description: End date (required when period is 'custom', must be after startDate)
+          schema:
+            type: string
+            format: date
+          example: 2026-05-07
+      responses:
+        '200':
+          description: Expenses retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Expense'
+              example:
+                status: success
+                data:
+                  - _id: 507f1f77bcf86cd799439012
+                    amount: 50.00
+                    description: Lunch with team
+                    category: Food
+                    date: 2026-05-07T12:00:00.000Z
+                    userId: 507f1f77bcf86cd799439011
+                    createdAt: 2026-05-07T12:00:00.000Z
+                    updatedAt: 2026-05-07T12:00:00.000Z
+                  - _id: 507f1f77bcf86cd799439013
+                    amount: 25.00
+                    description: Bus ticket
+                    category: Transport
+                    date: 2026-05-06T10:00:00.000Z
+                    userId: 507f1f77bcf86cd799439011
+                    createdAt: 2026-05-06T10:00:00.000Z
+                    updatedAt: 2026-05-06T10:00:00.000Z
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /expenses/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Expense ID (MongoDB ObjectId)
+        schema:
+          type: string
+          example: 507f1f77bcf86cd799439012
+
+    put:
+      tags:
+        - Expenses
+      summary: Update an expense
+      description: Updates an existing expense (only by the owner)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseUpdate'
+            example:
+              amount: 75.00
+              description: Updated lunch description
+              category: Food
+      responses:
+        '200':
+          description: Expense updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/Expense'
+              example:
+                status: success
+                data:
+                  _id: 507f1f77bcf86cd799439012
+                  amount: 75.00
+                  description: Updated lunch description
+                  category: Food
+                  date: 2026-05-07T12:00:00.000Z
+                  userId: 507f1f77bcf86cd799439011
+                  createdAt: 2026-05-07T12:00:00.000Z
+                  updatedAt: 2026-05-07T14:00:00.000Z
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    delete:
+      tags:
+        - Expenses
+      summary: Delete an expense
+      description: Deletes an expense (only by the owner)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Expense deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/Expense'
+              example:
+                status: success
+                data:
+                  _id: 507f1f77bcf86cd799439012
+                  amount: 50.00
+                  description: Lunch with team
+                  category: Food
+                  date: 2026-05-07T12:00:00.000Z
+                  userId: 507f1f77bcf86cd799439011
+                  createdAt: 2026-05-07T12:00:00.000Z
+                  updatedAt: 2026-05-07T12:00:00.000Z
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
