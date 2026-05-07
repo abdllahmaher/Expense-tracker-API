@@ -7,9 +7,6 @@ A RESTful API for managing personal expenses with user authentication and filter
 - **Runtime:** Node.js
 - **Framework:** Express.js
 - **Database:** MongoDB with Mongoose ODM
-- **Authentication:** JWT (jsonwebtoken) with bcryptjs hashing
-- **Validation:** express-validator
-- **Documentation:** Swagger/OpenAPI
 ## Features
 
 - User registration and login with JWT authentication
